@@ -1,0 +1,44 @@
+{
+  "nodes": {
+    "nixpkgs": {
+      "locked": {
+        "lastModified": 1771848320,
+        "narHash": "sha256-0MAd+0mun3K/Ns8JATeHT1sX28faLII5hVLq0L3BdZU=",
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "2fc6539b481e1d2569f25f8799236694180c0993",
+        "type": "github"
+      },
+      "original": {
+        "owner": "NixOS",
+        "ref": "nixos-unstable",
+        "repo": "nixpkgs",
+        "type": "github"
+      }
+    },
+    "root": {
+      "inputs": {
+        "nixpkgs": "nixpkgs",
+        "vibes-src": "vibes-src"
+      }
+    },
+    "vibes-src": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1772059714,
+        "narHash": "sha256-wVjerY1596Erz5ff0vz4G+M80E65+9b0AkoXJd0LC88=",
+        "owner": "rcarmo",
+        "repo": "vibes",
+        "rev": "3d818fc50cdee796653819917f385c5673ca805d",
+        "type": "github"
+      },
+      "original": {
+        "owner": "rcarmo",
+        "repo": "vibes",
+        "type": "github"
+      }
+    }
+  },
+  "root": "root",
+  "version": 7
+}
