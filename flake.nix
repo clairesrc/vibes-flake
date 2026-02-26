@@ -1,11 +1,15 @@
 {
-  description = "Vibes - A mobile-focused chat app for coding agents via ACP protocol, tuned for Pi";
+  description = "Vibes - A mobile-focused chat app for coding agents via ACP protocol, tuned for Pi and Oh-My-Pi";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
     vibes-src = {
       url = "github:rcarmo/vibes";
       flake = false;
+    };
+    omp-flake = {
+      url = "github:clairesrc/omp-flake";
+      inputs.nixpkgs.follows = "nixpkgs";
     };
   };
 
@@ -14,6 +18,7 @@
       self,
       nixpkgs,
       vibes-src,
+      omp-flake,
     }:
     let
       supportedSystems = [
@@ -84,6 +89,29 @@
           '';
         };
 
+      mkVibesOmp =
+        pkgs: ompPkg:
+        let
+          vibesPkg = mkVibesPackage pkgs;
+          piExtension = "${vibesPkg}/${pkgs.python312.sitePackages}/vibes/extensions/pi-vibes-tools.ts";
+        in
+        pkgs.writeShellApplication {
+          name = "vibes-omp";
+          runtimeInputs = [
+            vibesPkg
+            ompPkg
+            pkgs.python312
+          ];
+          text = ''
+            export VIBES_DEFAULT_AGENT=''${VIBES_DEFAULT_AGENT:-pi}
+            export VIBES_PI_ENABLED=''${VIBES_PI_ENABLED:-true}
+            export VIBES_HOST=''${VIBES_HOST:-0.0.0.0}
+            export VIBES_PORT=''${VIBES_PORT:-8080}
+            export VIBES_PI_AGENT=''${VIBES_PI_AGENT:-${ompPkg}/bin/omp --mode rpc --no-session -e ${piExtension}}
+            exec ${vibesPkg}/bin/vibes "$@"
+          '';
+        };
+
     in
     {
       packages = forAllSystems (
@@ -91,11 +119,13 @@
         let
           pkgs = pkgsFor system;
           vibesPkg = mkVibesPackage pkgs;
+          ompPkg = omp-flake.packages.${system}.default;
         in
         {
           default = vibesPkg;
           vibes = vibesPkg;
           vibes-pi = mkVibesPi pkgs;
+          vibes-omp = mkVibesOmp pkgs ompPkg;
         }
       );
 
@@ -104,6 +134,7 @@
         let
           pkgs = pkgsFor system;
           vibesPkg = mkVibesPackage pkgs;
+          ompPkg = omp-flake.packages.${system}.default;
         in
         {
           default = {
@@ -118,6 +149,10 @@
             type = "app";
             program = "${mkVibesPi pkgs}/bin/vibes-pi";
           };
+          vibes-omp = {
+            type = "app";
+            program = "${mkVibesOmp pkgs ompPkg}/bin/vibes-omp";
+          };
         }
       );
 
@@ -125,6 +160,9 @@
         system:
         let
           pkgs = pkgsFor system;
+          ompPkg = omp-flake.packages.${system}.default;
+          vibesPkg = mkVibesPackage pkgs;
+          piExtension = "${vibesPkg}/${pkgs.python312.sitePackages}/vibes/extensions/pi-vibes-tools.ts";
         in
         {
           default = pkgs.mkShell {
@@ -140,6 +178,7 @@
               python312Packages.pytest
               python312Packages.pytest-asyncio
               python312Packages.pytest-aiohttp
+              ompPkg
             ];
 
             shellHook = ''
@@ -149,9 +188,10 @@
               export VIBES_PORT=''${VIBES_PORT:-8080}
               export VIBES_DEBUG=''${VIBES_DEBUG:-false}
               export VIBES_DB_PATH=''${VIBES_DB_PATH:-./vibes.db}
+              export VIBES_PI_AGENT=''${VIBES_PI_AGENT:-${ompPkg}/bin/omp --mode rpc --no-session -e ${piExtension}}
               echo "Vibes development environment"
               echo "Run 'vibes' to start the server"
-              echo "Configured for Pi agent mode"
+              echo "Configured for Oh-My-Pi (omp) agent mode"
             '';
           };
         }
@@ -170,6 +210,9 @@
         }:
         let
           cfg = config.services.vibes;
+          ompPkg = omp-flake.packages.${pkgs.system}.default;
+          vibesPkg = mkVibesPackage pkgs;
+          piExtension = "${vibesPkg}/${pkgs.python312.sitePackages}/vibes/extensions/pi-vibes-tools.ts";
         in
         {
           options.services.vibes = {
@@ -177,7 +220,7 @@
 
             package = lib.mkOption {
               type = lib.types.package;
-              default = mkVibesPackage pkgs;
+              default = vibesPkg;
               description = "The vibes package to use";
             };
 
@@ -197,15 +240,28 @@
               type = lib.types.enum [
                 "acp"
                 "pi"
+                "omp"
               ];
-              default = "pi";
-              description = "Default agent mode";
+              default = "omp";
+              description = "Default agent mode (acp, pi, or omp for oh-my-pi)";
             };
 
             piEnabled = lib.mkOption {
               type = lib.types.bool;
               default = true;
               description = "Enable Pi RPC agent";
+            };
+
+            useOmp = lib.mkOption {
+              type = lib.types.bool;
+              default = true;
+              description = "Use oh-my-pi (omp) instead of base pi agent";
+            };
+
+            ompPackage = lib.mkOption {
+              type = lib.types.package;
+              default = ompPkg;
+              description = "The oh-my-pi package to use";
             };
 
             debug = lib.mkOption {
@@ -254,6 +310,9 @@
                 VIBES_PI_ENABLED = if cfg.piEnabled then "true" else "false";
                 VIBES_DEBUG = if cfg.debug then "true" else "false";
                 VIBES_DB_PATH = "${cfg.dataDir}/vibes.db";
+              }
+              // lib.optionalAttrs cfg.useOmp {
+                VIBES_PI_AGENT = "${cfg.ompPackage}/bin/omp --mode rpc --no-session -e ${piExtension}";
               };
 
               serviceConfig = {
